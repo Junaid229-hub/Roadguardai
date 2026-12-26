@@ -1,0 +1,57 @@
+{
+  "entities": {
+    "Report": {
+      "title": "RoadGuard Report",
+      "description": "An infrastructure issue report submitted by a citizen.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["Pothole", "Road Crack", "Garbage", "Broken Streetlight", "No Issue Detected"] },
+        "status": { "type": "string", "enum": ["Pending", "Verified", "In Progress", "Resolved"] },
+        "severity": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "confidence": { "type": "number" },
+        "estimatedCost": { "type": "number" },
+        "riskLevel": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "locationName": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "userId", "type", "status", "severity", "location", "imageUrl", "timestamp"]
+    },
+    "User": {
+      "title": "Citizen Profile",
+      "description": "Profile information for a citizen including points and rank.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "points": { "type": "number" },
+        "rank": { "type": "string", "enum": ["Civic Scout", "Urban Guardian", "City Hero"] },
+        "badges": { "type": "array" },
+        "reportCount": { "type": "number" },
+        "resolvedCount": { "type": "number" }
+      },
+      "required": ["uid", "displayName", "points", "rank"]
+    }
+  },
+  "firestore": {
+    "/reports/{reportId}": {
+      "schema": "Report",
+      "description": "Collection of all infrastructure reports."
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles."
+    }
+  }
+}

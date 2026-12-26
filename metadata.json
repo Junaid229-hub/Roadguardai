@@ -1,0 +1,11 @@
+{
+  "name": "Remix RoadGuard AI",
+  "description": "Smart city platform for citizen-led infrastructure monitoring and authority reporting with AI detection and real-time alerts.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
