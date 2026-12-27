@@ -45,7 +45,7 @@ function getGeminiClient(): GoogleGenAI {
     apiKey,
     httpOptions: {
       headers: { 'User-Agent': 'aistudio-build' },
-      timeout: 45000,
+      timeout: 20000,
     },
   });
 }
@@ -430,8 +430,15 @@ const ANALYSIS_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
     hasDefect: { type: 'boolean', description: 'True if a genuine road or civic hazard is visible.' },
-    type: { type: 'string', description: 'Specific defect name or "No Issue Detected".' },
-    confidence: { type: 'number', description: 'Confidence score from 50 to 99.' },
+    type: {
+      type: 'string',
+      description:
+        'Specific defect name (e.g. Pothole, Asphalt Crack, Overflowing Waste Bin, Waterlogging, Broken Streetlight) or "No Issue Detected".',
+    },
+    confidence: {
+      type: 'integer',
+      description: 'Confidence score as an integer from 50 to 99 (NOT a 0-1 decimal).',
+    },
     severity: { type: 'string', enum: ['Low', 'Medium', 'High', 'Critical'] },
     priority: { type: 'string', enum: ['Low', 'Medium', 'High', 'Emergency'] },
     department: {
@@ -448,10 +455,19 @@ const ANALYSIS_RESPONSE_SCHEMA = {
       type: 'string',
       enum: ['North Zone', 'South Zone', 'East Zone', 'West Zone', 'Central Zone'],
     },
-    hazardWeight: { type: 'number', description: 'Severity weight 0-10 (0 if no defect).' },
-    estimatedCost: { type: 'number', description: 'Estimated repair cost in INR (0 if no defect).' },
-    riskLevel: { type: 'string', description: 'Clear 1-sentence safety summary.' },
-    isEmergency: { type: 'boolean', description: 'True for immediate life-safety hazards.' },
+    hazardWeight: { type: 'integer', description: 'Severity weight integer 0-10 (0 if no defect).' },
+    estimatedCost: {
+      type: 'integer',
+      description: 'Estimated municipal repair cost in INR (e.g. 2500-25000 for defects; 0 if no defect).',
+    },
+    riskLevel: {
+      type: 'string',
+      description: 'Specific 1-2 sentence safety assessment describing what is actually visible in the photo and its impact.',
+    },
+    isEmergency: {
+      type: 'boolean',
+      description: 'True only for immediate life-safety hazards such as exposed live wires, fallen trees blocking roads, or open manholes.',
+    },
   },
   required: [
     'hasDefect',
@@ -467,6 +483,26 @@ const ANALYSIS_RESPONSE_SCHEMA = {
     'isEmergency',
   ],
 };
+
+function extractInteractionText(interaction: any): string {
+  if (typeof interaction?.output_text === 'string' && interaction.output_text.trim()) {
+    return interaction.output_text;
+  }
+  if (Array.isArray(interaction?.steps)) {
+    let combined = '';
+    for (const step of interaction.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const part of step.content) {
+          if (part?.type === 'text' && typeof part.text === 'string') {
+            combined += part.text;
+          }
+        }
+      }
+    }
+    return combined;
+  }
+  return '';
+}
 
 async function startServer() {
   const app = express();
@@ -488,8 +524,9 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'A valid road image is required.' });
       }
 
-      const mimeMatch = image.match(/^data:([^;]+);base64,/);
-      const mimeType = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
+      const mimeMatch = image.match(/^data:([^;,]+)(?:;[^;,]+)*;base64,/i);
+      const rawMime = mimeMatch ? mimeMatch[1].trim().toLowerCase() : 'image/jpeg';
+      const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
       if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
         return res.status(400).json({
           success: false,
@@ -497,9 +534,16 @@ async function startServer() {
         });
       }
 
-      const base64Data = image.includes(',') ? image.split(',')[1] : image;
+      const base64Data = (image.includes(',') ? image.split(',')[1] : image).replace(/\s+/g, '');
       if (!base64Data || base64Data.length < 32) {
         return res.status(400).json({ success: false, error: 'Image data appears empty or corrupted.' });
+      }
+      const approxBytes = Math.floor((base64Data.length * 3) / 4);
+      if (approxBytes > 10 * 1024 * 1024) {
+        return res.status(400).json({
+          success: false,
+          error: 'Image is too large (max 10 MB). Please upload a smaller photo.',
+        });
       }
 
       const safeLocation = isValidLocation(location) ? location : undefined;
@@ -516,45 +560,55 @@ Civic hazards/defects to detect:
 5. Civic Safety: Fallen Tree/Branch, Blocked Roadway, Construction Hazard.
 
 Rules:
-- If the image shows a clean normal road, indoor room, person/selfie, food, document, pet, or no visible hazard, set "hasDefect": false and "type": "No Issue Detected", "hazardWeight": 0, "estimatedCost": 0, "isEmergency": false.
-- If the image shows a genuine road or civic hazard, set "hasDefect": true and estimate severity, priority, department, hazardWeight (1-10), and repair cost in INR.
+- If the image shows a clean normal road, indoor room, person/selfie, food, document, pet, solid blank color, or no visible hazard, set "hasDefect": false, "type": "No Issue Detected", "hazardWeight": 0, "estimatedCost": 0, "isEmergency": false.
+- If the image shows a genuine road or civic hazard, set "hasDefect": true and estimate severity, priority, department, hazardWeight (integer 1-10), confidence (integer 50-99, NOT a 0-1 decimal), and repair cost in INR.
+- Describe specifically what you see in the image inside "riskLevel".
 - Coordinates hint: ${safeLocation ? `${safeLocation.lat.toFixed(4)}, ${safeLocation.lng.toFixed(4)}` : 'default city center'}. Assign zone from: North Zone, South Zone, East Zone, West Zone, Central Zone.`;
 
-      const modelsToTry = ['gemini-helium', 'gemini-3.5-flash-lite'];
+      // Prefer gemini-3.5-flash-lite for fast (~2s), accurate structured vision analysis.
+      const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-helium'];
       let parsedResult: Record<string, unknown> | null = null;
+      let usedModel = modelsToTry[0];
       let lastError: any = null;
+      const startedAt = Date.now();
 
       for (const model of modelsToTry) {
         let attempts = 0;
-        const maxAttempts = 2;
+        const maxAttempts = model === 'gemini-3.5-flash-lite' ? 2 : 1;
         while (attempts < maxAttempts && !parsedResult) {
           attempts++;
           try {
-            const interaction = await ai.interactions.create({
-              model,
-              input: [
-                {
-                  type: 'image',
-                  mime_type: mimeType,
-                  data: base64Data,
+            const interaction = await (ai.interactions.create as any)(
+              {
+                model,
+                input: [
+                  {
+                    type: 'image',
+                    mime_type: mimeType,
+                    data: base64Data,
+                  },
+                  {
+                    type: 'text',
+                    text: prompt,
+                  },
+                ],
+                store: false,
+                generation_config: {
+                  thinking_level: 'minimal',
                 },
-                {
+                response_format: {
                   type: 'text',
-                  text: prompt,
+                  mime_type: 'application/json',
+                  schema: ANALYSIS_RESPONSE_SCHEMA,
                 },
-              ],
-              store: false,
-              generation_config: {
-                thinking_level: model === 'gemini-helium' ? 'low' : 'minimal',
               },
-              response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: ANALYSIS_RESPONSE_SCHEMA,
-              },
-            });
+              {
+                timeout: model === 'gemini-3.5-flash-lite' ? 18000 : 22000,
+                maxRetries: 0,
+              }
+            );
 
-            const text = interaction.output_text;
+            const text = extractInteractionText(interaction);
             if (!text || !text.trim()) {
               throw new Error('Gemini returned an empty response.');
             }
@@ -562,6 +616,7 @@ Rules:
             const parsed = extractJsonPayload(text);
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
               parsedResult = parsed as Record<string, unknown>;
+              usedModel = model;
               break;
             }
             throw new Error('Gemini returned an unexpected JSON structure.');
@@ -605,7 +660,12 @@ Rules:
       }
 
       const normalized = normalizeAnalysisResult(parsedResult, safeLocation);
-      return res.json({ success: true, data: normalized });
+      return res.json({
+        success: true,
+        data: normalized,
+        model: usedModel,
+        durationMs: Date.now() - startedAt,
+      });
     } catch (err: any) {
       const formatted = formatGeminiError(err);
       console.error('[AI] /api/analyze-image error:', err?.message || err);

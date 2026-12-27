@@ -116,8 +116,13 @@ export function normalizeAnalysisResult(
   const explicitNoDefect =
     raw.hasDefect === false ||
     typeLower === 'no issue detected' ||
+    typeLower === 'none' ||
+    typeLower === 'n/a' ||
     typeLower.includes('no hazard') ||
-    typeLower.includes('clear road');
+    typeLower.includes('no defect') ||
+    typeLower.includes('clear road') ||
+    typeLower.includes('normal road') ||
+    typeLower.includes('clean road');
 
   const hasDefect = !explicitNoDefect && (raw.hasDefect === true || Boolean(rawType));
 
@@ -135,7 +140,7 @@ export function normalizeAnalysisResult(
 
   let dept = Department.ROADS;
   const dLower = typeof raw.department === 'string' ? raw.department.toLowerCase() : '';
-  if (dLower.includes('water') || dLower.includes('sewage') || dLower.includes('drain')) {
+  if (dLower.includes('water') || dLower.includes('sewage') || dLower.includes('drain') || dLower.includes('flood')) {
     dept = Department.WATER;
   } else if (
     dLower.includes('electric') ||
@@ -148,7 +153,8 @@ export function normalizeAnalysisResult(
   } else if (
     dLower.includes('sanitation') ||
     dLower.includes('garbage') ||
-    dLower.includes('waste')
+    dLower.includes('waste') ||
+    dLower.includes('clean')
   ) {
     dept = Department.SANITATION;
   } else if (
@@ -167,15 +173,23 @@ export function normalizeAnalysisResult(
   else if (zLower.includes('west')) zone = CityZone.WEST;
   else if (zLower.includes('central')) zone = CityZone.CENTRAL;
 
-  const rawConf = Number(raw.confidence);
-  const confidence = Number.isFinite(rawConf)
-    ? Math.max(50, Math.min(99, Math.round(rawConf)))
+  const parsedConf = Number(raw.confidence);
+  const scaledConf =
+    Number.isFinite(parsedConf) && parsedConf > 0 && parsedConf <= 1
+      ? parsedConf * 100
+      : parsedConf;
+  const confidence = Number.isFinite(scaledConf)
+    ? Math.max(50, Math.min(99, Math.round(scaledConf)))
     : 90;
 
-  const rawWeight = Number(raw.hazardWeight);
+  const parsedWeight = Number(raw.hazardWeight);
+  const scaledWeight =
+    Number.isFinite(parsedWeight) && parsedWeight > 0 && parsedWeight < 1
+      ? parsedWeight * 10
+      : parsedWeight;
   const hazardWeight = hasDefect
-    ? Number.isFinite(rawWeight)
-      ? Math.max(1, Math.min(10, Math.round(rawWeight)))
+    ? Number.isFinite(scaledWeight)
+      ? Math.max(1, Math.min(10, Math.round(scaledWeight)))
       : 6
     : 0;
 

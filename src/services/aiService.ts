@@ -18,7 +18,7 @@ export async function analyzeInfrastructureImage(
         image: optimized,
         location,
       },
-      { timeout: 60000 }
+      { timeout: 45000 }
     );
 
     if (!res.data?.success || !res.data?.data) {
@@ -31,8 +31,8 @@ export async function analyzeInfrastructureImage(
     if (serverMessage) {
       throw new Error(serverMessage);
     }
-    if (err?.code === 'ECONNABORTED') {
-      throw new Error('AI inspection timed out. Please try again with a smaller photo.');
+    if (err?.code === 'ECONNABORTED' || /timeout/i.test(String(err?.message || ''))) {
+      throw new Error('AI inspection timed out. Please try again in a moment.');
     }
     throw new Error(err?.message || 'Unable to reach the AI inspection service. Please try again.');
   }

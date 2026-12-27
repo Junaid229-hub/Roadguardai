@@ -62,6 +62,34 @@ test('normalizeAnalysisResult zeroes out cost and hazard weight when road is cle
   assert.equal(result.isEmergency, false);
 });
 
+test('normalizeAnalysisResult scales fractional confidence and hazardWeight values', () => {
+  const result = normalizeAnalysisResult({
+    hasDefect: true,
+    type: 'Pothole',
+    confidence: 0.96,
+    hazardWeight: 0.85,
+    severity: 'High',
+    priority: 'High',
+    department: 'Road Maintenance',
+    estimatedCost: 4500,
+    riskLevel: 'Deep pothole in right lane.',
+    isEmergency: false,
+  });
+
+  assert.equal(result.confidence, 96);
+  assert.equal(result.hazardWeight, 9);
+  assert.equal(result.department, Department.ROADS);
+  assert.equal(result.estimatedCost, 4500);
+
+  const clearVariant = normalizeAnalysisResult({
+    type: 'Normal Road Surface',
+    confidence: 0.91,
+  });
+  assert.equal(clearVariant.hasDefect, false);
+  assert.equal(clearVariant.confidence, 91);
+  assert.equal(clearVariant.hazardWeight, 0);
+});
+
 test('extractJsonPayload handles markdown fences cleanly', () => {
   const parsed = extractJsonPayload('```json\n{"hasDefect":true,"type":"Crack"}\n```') as {
     hasDefect: boolean;

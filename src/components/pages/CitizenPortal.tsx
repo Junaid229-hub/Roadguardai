@@ -52,6 +52,7 @@ export default function CitizenPortal() {
   const [locationName, setLocationName] = useState('Central Bengaluru (12.9716, 77.5946)');
   const [reportResult, setReportResult] = useState<any>(null);
   const [noDefectMessage, setNoDefectMessage] = useState<string | null>(null);
+  const [noDefectConfidence, setNoDefectConfidence] = useState<number | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [history, setHistory] = useState<Report[]>([]);
   const [citizenSession, setCitizenSession] = useState<CitizenAuthData | null>(portalAuth.getCitizen());
@@ -191,14 +192,19 @@ export default function CitizenPortal() {
     fbLogout();
   };
 
-  const compressImage = (dataUrl: string, maxWidth = 800, quality = 0.75): Promise<string> => {
+  const compressImage = (dataUrl: string, maxDimension = 1000, quality = 0.8): Promise<string> => {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
         let { width, height } = img;
-        if (width > maxWidth) {
-          height = Math.round((height * maxWidth) / width);
-          width = maxWidth;
+        if (width > height) {
+          if (width > maxDimension) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          }
+        } else if (height > maxDimension) {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
         }
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -235,6 +241,7 @@ export default function CitizenPortal() {
     const targetFacing = preferredFacing ?? facingMode;
     setCameraError(null);
     setNoDefectMessage(null);
+    setNoDefectConfidence(null);
     setAnalysisError(null);
     setReportResult(null);
 
@@ -388,6 +395,7 @@ export default function CitizenPortal() {
     setCameraError(null);
     setReportResult(null);
     setNoDefectMessage(null);
+    setNoDefectConfidence(null);
     setAnalysisError(null);
     stopCamera();
   };
@@ -440,6 +448,7 @@ export default function CitizenPortal() {
       setImage(compressed);
       setReportResult(null);
       setNoDefectMessage(null);
+      setNoDefectConfidence(null);
       setAnalysisError(null);
       setCameraError(null);
     };
@@ -468,6 +477,7 @@ export default function CitizenPortal() {
     setIsAnalyzing(true);
     setReportResult(null);
     setNoDefectMessage(null);
+    setNoDefectConfidence(null);
     setAnalysisError(null);
 
     try {
@@ -477,6 +487,7 @@ export default function CitizenPortal() {
       const currentUserId = citizenSession?.id || auth.currentUser?.uid || 'citizen';
 
       if (result && result.hasDefect === false) {
+        setNoDefectConfidence(result.confidence ?? null);
         setNoDefectMessage(
           result.riskLevel ||
             'No civic hazard or road defect detected. Surface appears clear and safe. No incident filed with the Municipal Authority.'
@@ -505,15 +516,24 @@ export default function CitizenPortal() {
           isEmergency: isEmergencyReport || result.isEmergency
         };
 
-        // reportService.saveReport triggers POST /api/reports which dispatches Telegram alert server-side
-        const newId = await reportService.saveReport(reportData);
-        const finalReport = { ...reportData, id: newId };
-        setReportResult(finalReport);
+        try {
+          // reportService.saveReport triggers POST /api/reports which dispatches Telegram alert server-side
+          const newId = await reportService.saveReport(reportData);
+          const finalReport = { ...reportData, id: newId };
+          setReportResult(finalReport);
 
-        const updatedCitizen = portalAuth.awardCitizenPoints(25);
-        if (updatedCitizen) {
-          setCitizenSession(updatedCitizen);
-          setPointsNotice('+25 Civic Contribution Points earned. Incident filed with Municipal Authority.');
+          const updatedCitizen = portalAuth.awardCitizenPoints(25);
+          if (updatedCitizen) {
+            setCitizenSession(updatedCitizen);
+            setPointsNotice('+25 Civic Contribution Points earned. Incident filed with Municipal Authority.');
+          }
+        } catch (saveErr: any) {
+          console.error('Report save failure after AI analysis:', saveErr);
+          setReportResult({ ...reportData, id: 'unsaved' });
+          setAnalysisError(
+            saveErr?.message ||
+              'AI inspection succeeded, but saving the report failed. Please check your connection and try submitting again.'
+          );
         }
       } else {
         setNoDefectMessage('No road surface defects or hazards detected in the submitted image. No report was submitted.');
@@ -1351,6 +1371,7 @@ export default function CitizenPortal() {
                                       setImage(null);
                                       setReportResult(null);
                                       setNoDefectMessage(null);
+                                      setNoDefectConfidence(null);
                                       setAnalysisError(null);
                                     }}
                                     className="px-4 py-2 rounded-xl bg-[#F06464] hover:bg-[#f27878] text-[#080D16] text-xs font-semibold cursor-pointer"
@@ -1515,7 +1536,7 @@ export default function CitizenPortal() {
                             <AlertCircle className="w-5 h-5 text-[#F06464] shrink-0 mt-0.5" />
                             <div className="space-y-1">
                               <h4 className="font-display font-semibold text-[#F1F5F9] text-sm">
-                                AI Inspection Failed
+                                {reportResult?.id === 'unsaved' ? 'Report Submission Failed' : 'AI Inspection Failed'}
                               </h4>
                               <p className="text-xs text-[#F1F5F9]/85 leading-relaxed">
                                 {analysisError}
@@ -1572,7 +1593,7 @@ export default function CitizenPortal() {
                             <div className="sm:text-right shrink-0">
                               <div className="text-xs text-[#94A3B8]">Estimated Repair</div>
                               <div className="font-mono text-xl font-bold text-[#F1F5F9] tabular-nums">
-                                ₹{(reportResult.estimatedCost || 5000).toLocaleString()}
+                                ₹{(reportResult.estimatedCost ?? 0).toLocaleString()}
                               </div>
                             </div>
                           </div>
@@ -1629,10 +1650,17 @@ export default function CitizenPortal() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 pt-2 border-t border-slate-400/12 text-xs text-[#35C98B]">
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>Logged to Municipal Command Center & dispatched via Telegram Alert System.</span>
-                          </div>
+                          {reportResult.id === 'unsaved' ? (
+                            <div className="flex items-center gap-2 pt-2 border-t border-slate-400/12 text-xs text-[#F2B84B]">
+                              <AlertCircle className="w-4 h-4 shrink-0" />
+                              <span>Inspection completed, but report could not be saved. Please retry.</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 pt-2 border-t border-slate-400/12 text-xs text-[#35C98B]">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>Logged to Municipal Command Center & dispatched via Telegram Alert System.</span>
+                            </div>
+                          )}
                         </motion.div>
                       )}
 
@@ -1643,16 +1671,23 @@ export default function CitizenPortal() {
                           animate={{ opacity: 1, y: 0 }}
                           className="p-5 rounded-2xl bg-[#35C98B]/8 border border-[#35C98B]/30 space-y-2.5"
                         >
-                          <div className="flex items-center gap-2.5">
-                            <CheckCircle2 className="w-5 h-5 text-[#35C98B] shrink-0" />
-                            <div>
-                              <h4 className="font-display font-semibold text-[#F1F5F9] text-sm">
-                                Clear Roadway — No Issue Detected
-                              </h4>
-                              <p className="text-xs text-[#35C98B]">
-                                Inspection complete · Municipal Authority not notified
-                              </p>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                              <CheckCircle2 className="w-5 h-5 text-[#35C98B] shrink-0" />
+                              <div>
+                                <h4 className="font-display font-semibold text-[#F1F5F9] text-sm">
+                                  Clear Roadway — No Issue Detected
+                                </h4>
+                                <p className="text-xs text-[#35C98B]">
+                                  Inspection complete · Municipal Authority not notified
+                                </p>
+                              </div>
                             </div>
+                            {noDefectConfidence !== null && (
+                              <span className="font-mono text-xs font-semibold text-[#35C98B] tabular-nums shrink-0">
+                                {noDefectConfidence}% confidence
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-[#94A3B8] leading-relaxed">{noDefectMessage}</p>
                         </motion.div>
