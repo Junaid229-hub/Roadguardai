@@ -169,6 +169,15 @@ export default function CitizenPortal() {
       });
       if (res.success && res.data) {
         setCitizenSession(res.data);
+        setAuthMode('login');
+        setRegId('');
+        setRegName('');
+        setRegEmail('');
+        setRegPassword('');
+        setRegConfirmPassword('');
+        setRegError('');
+        setLoginId('');
+        setLoginPassword('');
         setPointsNotice(`Welcome to RoadGuard AI, ${res.data.name}. 100 Starter Civic Points granted.`);
       } else {
         setRegError(res.error || 'Registration failed. Please check your credentials.');
@@ -184,9 +193,16 @@ export default function CitizenPortal() {
     stopCamera();
     portalAuth.logoutCitizen();
     setCitizenSession(null);
+    setAuthMode('login');
     setLoginId('');
     setLoginPassword('');
+    setRegId('');
+    setRegName('');
+    setRegEmail('');
+    setRegPassword('');
+    setRegConfirmPassword('');
     setLoginError('');
+    setRegError('');
     setAnalysisError(null);
     setPointsNotice(null);
     fbLogout();
@@ -665,7 +681,7 @@ export default function CitizenPortal() {
                         setLoginId(e.target.value);
                         if (loginError) setLoginError('');
                       }}
-                      placeholder="e.g. Jarvis or your registered ID"
+                      placeholder="Enter your registered Citizen ID"
                       required
                       autoFocus
                       autoComplete="username"
@@ -729,26 +745,8 @@ export default function CitizenPortal() {
                   </button>
                 </form>
 
-                {/* Demo Credentials & Switch */}
-                <div className="pt-4 border-t border-slate-400/12 space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8] rg-subsurface px-3.5 py-2.5 rounded-xl">
-                    <div className="font-mono text-[11px] truncate">
-                      Demo: <strong className="text-[#35B6E8]">Jarvis</strong> · Pass:{' '}
-                      <strong className="text-[#35B6E8]">Jarvis6996</strong>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoginId('Jarvis');
-                        setLoginPassword('Jarvis6996');
-                        setLoginError('');
-                      }}
-                      className="text-[#35B6E8] hover:text-[#66CCF2] font-semibold whitespace-nowrap cursor-pointer"
-                    >
-                      Quick Fill
-                    </button>
-                  </div>
-
+                {/* Account Creation Prompt */}
+                <div className="pt-4 border-t border-slate-400/12">
                   <div className="text-center">
                     <button
                       type="button"
@@ -761,7 +759,7 @@ export default function CitizenPortal() {
                     >
                       New resident?{' '}
                       <span className="text-[#35B6E8] font-semibold underline underline-offset-4">
-                        Register a Citizen Account
+                        Create a Citizen Account first
                       </span>
                     </button>
                   </div>

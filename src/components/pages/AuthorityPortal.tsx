@@ -346,7 +346,7 @@ export default function AuthorityPortal() {
                     setLoginId(e.target.value);
                     if (loginError) setLoginError('');
                   }}
-                  placeholder="Enter Admin ID (e.g. Junaid)"
+                  placeholder="Enter Authority Admin ID"
                   required
                   autoFocus
                   autoComplete="username"
@@ -410,25 +410,6 @@ export default function AuthorityPortal() {
               </button>
             </form>
 
-            <div className="pt-4 border-t border-slate-400/12">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8] rg-subsurface px-3.5 py-2.5 rounded-xl">
-                <div className="font-mono text-[11px] truncate">
-                  ID: <strong className="text-[#F2B84B]">Junaid</strong> · Pass:{' '}
-                  <strong className="text-[#F2B84B]">Junaid6969</strong>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginId('Junaid');
-                    setLoginPassword('Junaid6969');
-                    setLoginError('');
-                  }}
-                  className="text-[#F2B84B] hover:text-[#f6cb77] font-semibold whitespace-nowrap cursor-pointer"
-                >
-                  Quick Fill
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       ) : (
@@ -444,7 +425,7 @@ export default function AuthorityPortal() {
                   Command Intelligence Dashboard
                 </h1>
                 <p className="text-xs text-[#94A3B8] mt-0.5">
-                  {adminSession?.name || 'Commissioner Junaid'} · {adminSession?.title || 'Chief Municipal Officer'}
+                  {adminSession?.name || 'Authority Administrator'} · {adminSession?.title || 'Chief Municipal Officer'}
                 </p>
               </div>
             </div>

@@ -251,13 +251,13 @@ function saveServerReports(reports: any[]) {
 }
 
 function loadServerCitizens(): any[] {
-  if (memoryCitizensCache && memoryCitizensCache.length > 0) {
+  if (memoryCitizensCache !== null) {
     return memoryCitizensCache;
   }
   try {
     if (fs.existsSync(CITIZENS_FILE)) {
       const data = JSON.parse(fs.readFileSync(CITIZENS_FILE, 'utf-8'));
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         memoryCitizensCache = data;
         return data;
       }
@@ -265,23 +265,7 @@ function loadServerCitizens(): any[] {
   } catch (e) {
     console.error('Failed to load citizens.json:', e);
   }
-  memoryCitizensCache = [
-    {
-      id: 'Jarvis',
-      password: hashPassword('Jarvis6996'),
-      name: 'Jarvis',
-      email: 'jarvis@roadguard.ai',
-      role: 'citizen',
-      rank: 'Urban Guardian',
-      points: 320,
-      reportCount: 14,
-      resolvedCount: 9,
-      zone: 'Central Zone',
-      avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
-      badges: ['Civic Pioneer', 'Early Sentinel', 'Hazard Spotter', 'Urban Guardian'],
-      registeredAt: 1757900000000,
-    },
-  ];
+  memoryCitizensCache = [];
   return memoryCitizensCache;
 }
 
@@ -513,8 +497,8 @@ async function startServer() {
   let activeChatId = (config?.chatId || process.env.TELEGRAM_CHAT_ID || '').toString().trim();
   let activeChatTitle = (config?.chatTitle || 'Authority Group').toString().trim();
 
-  const configuredAdminId = (process.env.AUTHORITY_ADMIN_ID || 'Junaid').trim();
-  const configuredAdminPassHash = hashPassword(process.env.AUTHORITY_ADMIN_PASS || 'Junaid6969');
+  const configuredAdminId = (process.env.AUTHORITY_ADMIN_ID || 'Junaid12').trim();
+  const configuredAdminPassHash = hashPassword(process.env.AUTHORITY_ADMIN_PASS || '988067');
 
   // API Route: Server-side Gemini AI Image Analysis (Interactions API)
   app.post('/api/analyze-image', async (req, res) => {
