@@ -387,3 +387,18 @@ export function filterAndSortReports(
       return (b.timestamp || 0) - (a.timestamp || 0);
     });
 }
+
+export function filterReportsByCitizen(
+  reports: Report[],
+  citizenId?: string | null
+): Report[] {
+  const normalizedCitizenId = typeof citizenId === 'string' ? citizenId.trim().toLowerCase() : '';
+  if (!normalizedCitizenId) return [];
+
+  return reports
+    .filter((r) => {
+      const reportUserId = typeof r?.userId === 'string' ? r.userId.trim().toLowerCase() : '';
+      return Boolean(reportUserId) && reportUserId === normalizedCitizenId;
+    })
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+}

@@ -14,7 +14,11 @@ import { reportService } from '../../services/reportService';
 import { Report, ReportStatus, Location, Priority } from '../../types';
 import { auth, logout as fbLogout } from '../../lib/firebase';
 import { portalAuth, CitizenAuthData } from '../../services/portalAuth';
-import { calculateCitizenProgress, calculateSafeRouteDestination } from '../../utils/civicLogic';
+import {
+  calculateCitizenProgress,
+  calculateSafeRouteDestination,
+  filterReportsByCitizen,
+} from '../../utils/civicLogic';
 
 const PRESET_AVATARS = [
   { id: '1', url: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=160&q=80', label: 'Tech Guardian' },
@@ -80,9 +84,8 @@ export default function CitizenPortal() {
   const [regError, setRegError] = useState('');
   const [isSubmittingReg, setIsSubmittingReg] = useState(false);
 
-  // Feedback notifications & incident log filter
+  // Feedback notifications & emergency toggle
   const [pointsNotice, setPointsNotice] = useState<string | null>(null);
-  const [historyFilter, setHistoryFilter] = useState<'all' | 'mine'>('all');
   const [isEmergencyReport, setIsEmergencyReport] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -203,6 +206,10 @@ export default function CitizenPortal() {
     setRegConfirmPassword('');
     setLoginError('');
     setRegError('');
+    setImage(null);
+    setReportResult(null);
+    setNoDefectMessage(null);
+    setNoDefectConfidence(null);
     setAnalysisError(null);
     setPointsNotice(null);
     fbLogout();
@@ -567,20 +574,10 @@ export default function CitizenPortal() {
   const isUserAuthenticated = Boolean(citizenSession);
   const citizenProgress = calculateCitizenProgress(citizenSession?.points ?? 100);
 
-  const myReportsCount = history.filter(
-    (h) =>
-      h.userId === citizenSession?.id ||
-      h.userName?.toLowerCase() === citizenSession?.name.toLowerCase()
-  ).length;
-
-  const displayedReports =
-    historyFilter === 'mine'
-      ? history.filter(
-          (h) =>
-            h.userId === citizenSession?.id ||
-            h.userName?.toLowerCase() === citizenSession?.name.toLowerCase()
-        )
-      : history;
+  const myReports = filterReportsByCitizen(history, citizenSession?.id);
+  const myReportsCount = myReports.length;
+  const myResolvedCount = myReports.filter((r) => r.status === ReportStatus.RESOLVED).length;
+  const displayedReports = myReports;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -1047,7 +1044,9 @@ export default function CitizenPortal() {
                   <span aria-hidden="true">·</span>
                   <span>{citizenSession?.zone || 'Central Zone'}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{history.length} City Reports</span>
+                  <span className="tabular-nums">
+                    {myReportsCount} {myReportsCount === 1 ? 'Report' : 'Reports'} Submitted
+                  </span>
                 </div>
               </div>
             </div>
@@ -1179,7 +1178,7 @@ export default function CitizenPortal() {
                         <div className="w-px h-10 bg-slate-400/15" />
                         <div>
                           <div className="font-display text-3xl font-bold text-[#F1F5F9] tabular-nums">
-                            {citizenSession?.resolvedCount || 0}
+                            {myResolvedCount}
                           </div>
                           <div className="text-xs text-[#94A3B8] mt-0.5">Resolved</div>
                         </div>
@@ -1938,38 +1937,17 @@ export default function CitizenPortal() {
               </AnimatePresence>
             </div>
 
-            {/* Right Column: Live City Incidents Sidebar */}
+            {/* Right Column: Personal Citizen Report History Sidebar */}
             <div className="w-full lg:w-1/3">
               <div className="rg-panel rounded-2xl p-5 sticky top-20 space-y-4">
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-400/12">
                   <h2 className="font-display text-sm font-semibold text-[#F1F5F9] flex items-center gap-2">
                     <History className="w-4 h-4 text-[#35B6E8]" />
-                    <span>City Incidents</span>
+                    <span>My Reports</span>
                   </h2>
-                  <div className="flex p-0.5 rounded-lg bg-[#080D16]/80 border border-slate-400/15 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilter('all')}
-                      className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer tabular-nums ${
-                        historyFilter === 'all'
-                          ? 'bg-[#35B6E8] text-[#080D16]'
-                          : 'text-[#94A3B8] hover:text-[#F1F5F9]'
-                      }`}
-                    >
-                      All ({history.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilter('mine')}
-                      className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer tabular-nums ${
-                        historyFilter === 'mine'
-                          ? 'bg-[#35B6E8] text-[#080D16]'
-                          : 'text-[#94A3B8] hover:text-[#F1F5F9]'
-                      }`}
-                    >
-                      Mine ({myReportsCount})
-                    </button>
-                  </div>
+                  <span className="text-xs font-mono font-semibold text-[#35B6E8] tabular-nums">
+                    {myReportsCount}
+                  </span>
                 </div>
 
                 <div className="space-y-3 max-h-[68vh] overflow-y-auto pr-1">
@@ -1977,19 +1955,15 @@ export default function CitizenPortal() {
                     <div className="text-center py-10 space-y-3">
                       <ImageIcon className="w-9 h-9 mx-auto text-slate-700" />
                       <p className="text-xs text-[#94A3B8]">
-                        {historyFilter === 'mine'
-                          ? 'You have not submitted any reports yet.'
-                          : 'No active incidents recorded.'}
+                        You have not submitted any reports yet.
                       </p>
-                      {historyFilter === 'mine' && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('report')}
-                          className="px-3.5 py-2 rounded-lg bg-[#35B6E8]/15 border border-[#35B6E8]/30 text-[#35B6E8] text-xs font-semibold hover:bg-[#35B6E8]/25 transition-colors cursor-pointer"
-                        >
-                          Submit First Report (+25 PTS)
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('report')}
+                        className="px-3.5 py-2 rounded-lg bg-[#35B6E8]/15 border border-[#35B6E8]/30 text-[#35B6E8] text-xs font-semibold hover:bg-[#35B6E8]/25 transition-colors cursor-pointer"
+                      >
+                        Submit First Report (+25 PTS)
+                      </button>
                     </div>
                   ) : (
                     displayedReports.map((report) => (

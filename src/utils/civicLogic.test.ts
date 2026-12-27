@@ -6,6 +6,7 @@ import {
   calculateSafeRoutePath,
   extractJsonPayload,
   filterAndSortReports,
+  filterReportsByCitizen,
   isSafeImageUrl,
   isValidLocation,
   isValidReportStatus,
@@ -192,4 +193,54 @@ test('validation helpers reject unsafe URLs, invalid statuses, and bad coordinat
   assert.equal(isSafeImageUrl('https://example.com/a.png'), true);
   assert.equal(isSafeImageUrl('data:image/jpeg;base64,abc'), true);
   assert.equal(isSafeImageUrl('javascript:alert(1)'), false);
+});
+
+test('filterReportsByCitizen strictly scopes history to matching userId only', () => {
+  const base: Report = {
+    id: 'r1',
+    userId: 'alex_01',
+    userName: 'Alex',
+    type: 'Pothole',
+    status: ReportStatus.PENDING,
+    severity: Severity.MEDIUM,
+    priority: Priority.MEDIUM,
+    department: Department.ROADS,
+    zone: CityZone.CENTRAL,
+    hazardWeight: 5,
+    confidence: 92,
+    estimatedCost: 4000,
+    riskLevel: 'Test',
+    location: { lat: 12.97, lng: 77.59 },
+    imageUrl: 'https://example.com/a.jpg',
+    timestamp: 100,
+  };
+  const sameNameOtherUser: Report = {
+    ...base,
+    id: 'r2',
+    userId: 'alex_other',
+    userName: 'Alex',
+    timestamp: 200,
+  };
+  const ownNewer: Report = {
+    ...base,
+    id: 'r3',
+    userId: 'ALEX_01',
+    timestamp: 300,
+  };
+  const unrelated: Report = {
+    ...base,
+    id: 'r4',
+    userId: '',
+    userName: 'Alex',
+    timestamp: 400,
+  };
+
+  const result = filterReportsByCitizen([base, sameNameOtherUser, ownNewer, unrelated], 'alex_01');
+  assert.deepEqual(
+    result.map((r) => r.id),
+    ['r3', 'r1']
+  );
+
+  assert.deepEqual(filterReportsByCitizen([base, sameNameOtherUser], ''), []);
+  assert.deepEqual(filterReportsByCitizen([base, sameNameOtherUser], null), []);
 });
